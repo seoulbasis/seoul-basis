@@ -30,7 +30,10 @@ export async function readRoundQueue(config, rpc) {
     const data = Buffer.from(account.data[0], 'base64');
     if (data.length !== 100 || data[0] !== 1) continue;
     const expiry = Number(data.readBigInt64LE(4));
-    (rounds[pair] ??= []).push({address, expiry, funded:data[1], archived, settled:!!data[2]});
+    const strike = Number(data.readBigInt64LE(12));
+    const contracts = Number(data.readBigInt64LE(20));
+    if (!Number.isSafeInteger(expiry) || Math.abs(strike) > 499 || contracts < 1 || contracts > 10000 || data[1] > 3) continue;
+    (rounds[pair] ??= []).push({address, expiry, strike, contracts, funded:data[1], archived, settled:!!data[2]});
   }
   return Object.fromEntries(Object.entries(rounds).map(([pair, markets]) => {
     markets.sort((a,b) => a.expiry - b.expiry || a.address.localeCompare(b.address));

@@ -324,6 +324,12 @@ html[data-page] .exchange-head nav .market-link:not([aria-current]) { background
 html[data-page="trade"] .desk > .trade,
 html[data-page="trade"] .desk > .ticket-expiry { display: none }
 html[data-page="trade"] .live-trade { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; padding: 0 16px 16px }
+.round-finder { grid-column: 1 / -1 }
+.round-finder .replay-controls { column-gap: 16px }
+.round-finder input[type="number"] { width: 8rem }
+.round-finder-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px }
+.round-finder-card { border: 1px solid #bfa98b; padding: 14px; border-radius: 6px; background: #f5e7d2; color: #54202a }
+.round-finder-card p { margin-block: 7px }
 .live-trade .panel { padding: 16px; min-width: 0 }
 .live-trade label { display: block; margin: 8px 0 }
 .live-trade #market { width: 100%; box-sizing: border-box }
@@ -518,6 +524,18 @@ if (pagePath === '/trade' || pagePath === '/settlement') {
   <aside class="ticket-expiry"><h2>Settlement</h2><p class="mono" id="ticket-expiry">—</p><p class="muted">Next Friday · 16:00 UTC</p><a href="/settlement">Methodology ↗</a></aside>
 </section>
 <div class="live-trade" hidden>
+<section id="round-finder" class="panel round-finder" aria-labelledby="round-finder-title">
+<h2 id="round-finder-title">Round Finder</h2>
+<p>Find an open side across Seoul Basis pairs and review the collateral before joining.</p>
+<form class="replay-controls">
+<label>Side <select name="side"><option value="long">Long</option><option value="short">Short</option></select></label>
+<label>Maximum collateral (USDC) <input name="budget" type="number" min=".000001" max="1000000" step=".000001" value="50" required></label>
+<label><input type="checkbox" name="funded" style="flex:none"> Opposite side funded</label>
+<button type="button">Refresh rounds</button>
+</form>
+<p role="status">Checking Solana mainnet rounds…</p>
+<div class="round-finder-cards"></div>
+</section>
 <section class="panel">
 <h2>Trade or claim</h2>
 <details id="spread-lock" class="stress-test" aria-labelledby="spread-lock-title" hidden>
@@ -1546,6 +1564,9 @@ if (location.pathname === '/') {
   if (phantom?.isConnected) checkAccess();
 }
 if (location.pathname === '/trade') {
+  import('/round-finder.js').then(({ mountRoundFinder }) => mountRoundFinder()).catch(() => {
+    document.querySelector('#round-finder [role="status"]').textContent = 'Round Finder could not load. Refresh to retry.';
+  });
   const sdk = document.createElement('script');
   sdk.src = '/deploy-web3.js';
   sdk.onload = () => Promise.all([import('/exit-planner.js'), import('/round-depth.js')]).then(() => import('/trading.js')).catch(error => {
