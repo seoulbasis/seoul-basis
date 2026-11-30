@@ -460,6 +460,29 @@ if (pagePath === '/trade' || pagePath === '/settlement') {
         </dl>
       </details>
 
+      <details class="spread-replay" id="executable-premium">
+        <summary>Executable Premium <small>SOL · Order-book estimate</small></summary>
+        <p>See how much of the SOL price gap survives at your trade size. Both sides use the same quantity of SOL.</p>
+        <form class="replay-controls">
+          <label>Direction <select name="direction"><option value="coinbase">Buy Coinbase · Sell Upbit</option><option value="upbit">Buy Upbit · Sell Coinbase</option></select></label>
+          <label>Buy notional (USD) <input name="size" type="number" min="100" max="100000" step="1" value="10000" required></label>
+          <label>Size slider <input name="slider" type="range" min="100" max="100000" value="10000"></label>
+          <label>Upbit taker fee (%) <input name="upbit" type="number" min="0" max="5" step=".01" value=".05" required></label>
+          <label>Coinbase taker fee (%) <input name="coinbase" type="number" min="0" max="5" step=".01" value=".60" required></label>
+          <button type="button">Refresh books</button>
+        </form>
+        <p role="status">Open this panel to load live order books.</p>
+        <div data-results hidden>
+          <dl class="spread-drivers">
+            <div><dt>Best bid / ask gap</dt><dd data-value="top"></dd></div>
+            <div><dt>After price impact</dt><dd data-value="gross"></dd></div>
+            <div><dt>After taker fees</dt><dd data-value="net"></dd></div>
+            <div><dt>Estimated USD difference</dt><dd data-value="value"></dd></div>
+          </dl>
+          <p data-value="fills"></p>
+        </div>
+        <small>Fee defaults are editable assumptions. The estimate uses visible depth and a daily FX reference. Transfer costs, FX conversion charges, and execution are outside this estimate.</small>
+      </details>
       <details class="spread-replay" id="settlement-window-lab">
         <summary>Settlement Window Lab <small>Compare payout rules</small></summary>
         <p>Compare hypothetical payouts for one <strong data-window-pair>SOL–BTC</strong> contract using this browser’s Spread Replay readings.</p>
@@ -977,6 +1000,13 @@ import('/spread-sessions.js').then(module => {
   sessionStats = module.sessionStats;
   renderSessionMap(replaySamples());
 }).catch(() => { id('session-context').textContent = 'Session Map could not load. Refresh to try again.'; });
+
+if (pagePath === '/') {
+  const executablePanel = id('executable-premium');
+  if (location.hash === '#executable-premium') executablePanel.open = true;
+  import('/executable-premium.js').then(({ mountExecutablePremium }) => mountExecutablePremium(executablePanel))
+    .catch(() => { executablePanel.querySelector('[role="status"]').textContent = 'Executable Premium could not load.'; });
+}
 
 let refreshSettlementWindow;
 import('/settlement-window.js').then(({ mountSettlementWindow }) => {

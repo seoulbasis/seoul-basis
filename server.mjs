@@ -33,6 +33,35 @@ async function snapshot() {
   if (!prices.SOL || !prices.BTC) throw Error('Core prices unavailable');
   return { prices, rate, fxDate: fx.date, time: Date.now() };
 }
+let depthCache;
+let depthRequest;
+async function executableBooks() {
+  const [upbit, coinbase, fx] = await Promise.all([
+    json('https://api.upbit.com/v1/orderbook?markets=KRW-SOL'),
+    json('https://api.exchange.coinbase.com/products/SOL-USD/book?level=2'),
+    json('https://api.frankfurter.dev/v1/latest?base=USD&symbols=KRW'),
+  ]);
+  const levels = (rows, buy) => rows.map(([price, amount]) => [Number(price), Number(amount)])
+    .filter(row => row.every(value => Number.isFinite(value) && value > 0))
+    .sort((a,b) => buy ? a[0]-b[0] : b[0]-a[0]).slice(0, 150);
+  const kr = upbit[0];
+  const normalize = (asks, bids, time) => {
+    const book = { asks:levels(asks,true), bids:levels(bids,false), time };
+    if (!book.asks.length || !book.bids.length || !Number.isFinite(time) ||
+        time > Date.now()+5000 || Date.now()-time > 30000 || book.bids[0][0] > book.asks[0][0]) {
+      throw Error('Invalid or stale order book');
+    }
+    return book;
+  };
+  if (kr.market !== 'KRW-SOL' || !Number.isFinite(fx.rates.KRW) || fx.rates.KRW <= 0 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(fx.date)) throw Error('Invalid market or FX reference');
+  return {
+    upbit: normalize(kr.orderbook_units.map(row => [row.ask_price,row.ask_size]),
+      kr.orderbook_units.map(row => [row.bid_price,row.bid_size]), kr.timestamp),
+    coinbase: normalize(coinbase.asks,coinbase.bids,Date.parse(coinbase.time)),
+    rate:fx.rates.KRW, fxDate:fx.date,
+  };
+}
 let deploymentRpcQueue = Promise.resolve();
 async function deploymentRpc(method, params) {
   const request = deploymentRpcQueue.then(async () => {
@@ -94,6 +123,21 @@ async function scoutEligibility(wallet) {
 export default async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/launchpad' || url.pathname.startsWith('/launchpad/')) return serveGiwaLaunchpad(req, res, url);
+  if (req.method === 'GET' && url.pathname === '/api/executable-premium') {
+    const headers = {'Content-Type':'application/json', 'Cache-Control':'no-store'};
+    try {
+      if (!depthCache || Date.now() >= depthCache.until) {
+        depthRequest ??= executableBooks().then(value => {
+          depthCache = {value, until:Date.now()+8000};
+        }).finally(() => {depthRequest = undefined;});
+        await depthRequest;
+      }
+      res.writeHead(200, headers).end(JSON.stringify(depthCache.value));
+    } catch {
+      res.writeHead(503, headers).end(JSON.stringify({error:'SOL order books or FX reference unavailable.'}));
+    }
+    return;
+  }
   if (req.method === 'GET' && url.pathname === '/api/scout-pro') {
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store');
@@ -187,6 +231,7 @@ export default async function handler(req, res) {
     '/spread-lock.js': ['./spread-lock.js', 'text/javascript'],
     '/trading.js': ['./trading.js', 'text/javascript'],
     '/settlement-window.js': ['./settlement-window.js', 'text/javascript'],
+    '/executable-premium.js': ['./executable-premium.js', 'text/javascript'],
     '/spread-sessions.js': ['./spread-sessions.js', 'text/javascript'],
     '/spread-vaults.js': ['./spread-vaults.js', 'text/javascript'],
     '/settlement-review.js': ['./settlement-review.js', 'text/javascript'],
