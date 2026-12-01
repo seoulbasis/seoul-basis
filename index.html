@@ -483,6 +483,28 @@ if (pagePath === '/trade' || pagePath === '/settlement') {
         </div>
         <small>Fee defaults are editable assumptions. The estimate uses visible depth and a daily FX reference. Transfer costs, FX conversion charges, and execution are outside this estimate.</small>
       </details>
+      <details class="spread-replay" id="spread-persistence">
+        <summary>Spread Persistence <small>Time beyond a threshold</small></summary>
+        <p>See how long <strong data-persistence-pair>SOL–BTC</strong> has held a level and how long past episodes lasted.</p>
+        <form class="replay-controls">
+          <label>Condition <select name="direction"><option value="above">At or above</option><option value="below">At or below</option></select></label>
+          <label>Threshold (pp) <input name="threshold" type="number" step=".01" value=".30" required></label>
+        </form>
+        <p role="status">Loading Spread Replay history…</p>
+        <div data-persistence-results hidden>
+          <dl class="spread-drivers">
+            <div><dt>Current observed time</dt><dd data-persistence="current"></dd></div>
+            <div><dt>Median duration</dt><dd data-persistence="median"></dd></div>
+            <div><dt>Longest episode</dt><dd data-persistence="longest"></dd></div>
+          </dl>
+          <dl class="spread-drivers" aria-label="Completed episodes by duration">
+            <div><dt>Held 5 minutes</dt><dd data-persistence="5"></dd></div>
+            <div><dt>Held 15 minutes</dt><dd data-persistence="15"></dd></div>
+            <div><dt>Held 30 minutes</dt><dd data-persistence="30"></dd></div>
+          </dl>
+        </div>
+        <small>Uses this browser’s accessible Spread Replay history. Durations run from the first to the last qualifying reading. Historical stats count episodes with an observed entry and exit, and exclude gaps over 45 seconds and missing readings.</small>
+      </details>
       <details class="spread-replay" id="settlement-window-lab">
         <summary>Settlement Window Lab <small>Compare payout rules</small></summary>
         <p>Compare hypothetical payouts for one <strong data-window-pair>SOL–BTC</strong> contract using this browser’s Spread Replay readings.</p>
@@ -1008,6 +1030,15 @@ if (pagePath === '/') {
     .catch(() => { executablePanel.querySelector('[role="status"]').textContent = 'Executable Premium could not load.'; });
 }
 
+let refreshSpreadPersistence;
+if (pagePath === '/') {
+  const panel = id('spread-persistence');
+  if (location.hash === '#spread-persistence') panel.open = true;
+  import('/spread-persistence.js').then(({ mountSpreadPersistence }) => {
+    refreshSpreadPersistence = mountSpreadPersistence(panel, () => hasScoutPro() ? history : history.slice(-240), () => series);
+  }).catch(() => { panel.querySelector('[role="status"]').textContent = 'Spread Persistence could not load.'; });
+}
+
 let refreshSettlementWindow;
 import('/settlement-window.js').then(({ mountSettlementWindow }) => {
   refreshSettlementWindow = mountSettlementWindow(() => {
@@ -1034,6 +1065,7 @@ function draw() {
   renderFingerprints(samples, assets, replayIndex);
   renderSessionMap(samples);
   refreshSettlementWindow?.();
+  refreshSpreadPersistence?.();
   const showAssets = id('show-breakdown').checked;
   const overlays = showAssets ? assets.map(asset => samples.map(row => row[asset])) : [];
   const domain = [...values, ...overlays.flat().filter(Number.isFinite)];

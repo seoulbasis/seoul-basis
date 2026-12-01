@@ -23,6 +23,7 @@
           "settlement-review.js",
           "spread-vaults.js",
           "spread-sessions.js",
+          "spread-persistence.js",
           "executable-premium.js",
           "settlement-window.js"
         ]

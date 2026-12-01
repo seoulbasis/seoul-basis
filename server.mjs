@@ -232,6 +232,7 @@ export default async function handler(req, res) {
     '/trading.js': ['./trading.js', 'text/javascript'],
     '/settlement-window.js': ['./settlement-window.js', 'text/javascript'],
     '/executable-premium.js': ['./executable-premium.js', 'text/javascript'],
+    '/spread-persistence.js': ['./spread-persistence.js', 'text/javascript'],
     '/spread-sessions.js': ['./spread-sessions.js', 'text/javascript'],
     '/spread-vaults.js': ['./spread-vaults.js', 'text/javascript'],
     '/settlement-review.js': ['./settlement-review.js', 'text/javascript'],
