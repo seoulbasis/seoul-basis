@@ -72,6 +72,79 @@ async function findProof(round, signature) {
     if (active === round) get('proof').textContent = error.message;
   }
 }
+function showWindow(round, pair) {
+  const status = get('window-status');
+  const panel = get('window-readings');
+  const slider = get('window-slider');
+  panel.hidden = true;
+  slider.oninput = null;
+  if (!round.settled || !pair) {
+    status.textContent = 'Load a settled round with a known asset pair to compare nearby readings.';
+    return;
+  }
+  const [base, quote] = pair.split('-');
+  const expiry = round.expiry * 1000;
+  const halfWindow = 300_000;
+  let history = [];
+  try { history = JSON.parse(localStorage.getItem('seoul-spread-history') || '[]'); } catch {}
+  const byTime = new Map();
+  for (const row of Array.isArray(history) ? history : []) {
+    if (!row || !Number.isFinite(row.time) || Math.abs(row.time - expiry) > halfWindow) continue;
+    const prices = [row.quotes?.[base]?.krw, row.quotes?.[base]?.usd,
+      row.quotes?.[quote]?.krw, row.quotes?.[quote]?.usd, row.fx];
+    if (!prices.every(value => Number.isFinite(value) && value > 0) ||
+        !Number.isFinite(row[base]) || !Number.isFinite(row[quote])) continue;
+    byTime.set(row.time, { time: row.time, spread: row[base] - row[quote], prices });
+  }
+  const readings = [...byTime.values()].sort((a, b) => a.time - b.time);
+  if (!readings.length) {
+    status.textContent = 'This browser has no saved price readings around this round’s expiry. The finalized payout is shown above.';
+    return;
+  }
+  status.textContent = 'Dashed guides mark expiry and the finalized spread. Dots are saved readings.';
+  panel.hidden = false;
+  slider.max = readings.length - 1;
+  slider.disabled = readings.length === 1;
+  slider.value = readings.reduce((best, row, index) =>
+    Math.abs(row.time - expiry) < Math.abs(readings[best].time - expiry) ? index : best, 0);
+  const final = round.final / 100;
+  const low = Math.min(final, ...readings.map(row => row.spread)) - .01;
+  const high = Math.max(final, ...readings.map(row => row.spread)) + .01;
+  const x = time => 24 + (time - expiry + halfWindow) / (halfWindow * 2) * 592;
+  const y = spread => 154 - (spread - low) / (high - low) * 130;
+  const chart = get('window-chart');
+  const shape = (name, attrs) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    chart.append(node);
+    return node;
+  };
+  chart.replaceChildren();
+  shape('path', { d: `M320 24V154 M24 ${y(final)}H616`, fill: 'none', stroke: '#8d6c59', 'stroke-dasharray': '5 4' });
+  for (const row of readings) shape('circle', { cx: x(row.time), cy: y(row.spread), r: 2.5, fill: '#632934' });
+  const focus = shape('circle', { r: 6, fill: 'none', stroke: '#632934', 'stroke-width': 2 });
+  function render() {
+    const row = readings[Number(slider.value)];
+    focus.setAttribute('cx', x(row.time));
+    focus.setAttribute('cy', y(row.spread));
+    const [baseKrw, baseUsd, quoteKrw, quoteUsd, fx] = row.prices.map(value => value.toLocaleString(undefined, { maximumFractionDigits: 8 }));
+    const time = new Date(row.time).toISOString();
+    slider.setAttribute('aria-valuetext', time);
+    get('window-prices').textContent = `${time} · ${base} ₩${baseKrw} / $${baseUsd} · ${quote} ₩${quoteKrw} / $${quoteUsd} · USD/KRW ${fx}`;
+    const tick = Math.max(-500, Math.min(500, Math.round(row.spread * 100)));
+    get('window-payouts').replaceChildren(...[
+      ['Finalized round', round.final], ['Selected reading · hypothetical', tick],
+    ].map(([label, value]) => {
+      const tr = document.createElement('tr');
+      for (const cell of [label, pp(value), ...[true, false].map(long => usdc(payout(value, round.contracts, long)))]) {
+        tr.insertCell().textContent = cell;
+      }
+      return tr;
+    }));
+  }
+  slider.oninput = render;
+  render();
+}
 async function loadRound(signature) {
   const id = ++lookupId;
   active = undefined;
@@ -100,6 +173,8 @@ async function loadRound(signature) {
       funded: bytes[1], settled: bytes[2] === 1, claimed: bytes[3] };
     const mode = stateMode(round, Date.now() / 1000);
     const label = Object.keys(markets).find(pair => markets[pair] === address);
+    const historical = Object.entries(config.pastRounds || {}).find(([, rounds]) => rounds.includes(address));
+    showWindow(round, label || (historical && 'SOL-' + historical[0]));
     get('pair').value = label || '';
     get('round-title').textContent = label ? label.replace('-', ' – ') + ' round' : 'Seoul Basis round';
     get('entry').textContent = pp(round.strike);
