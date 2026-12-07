@@ -483,6 +483,25 @@ if (pagePath === '/trade' || pagePath === '/settlement') {
         </div>
         <small>Fee defaults are editable assumptions. The estimate uses visible depth and a daily FX reference. Transfer costs, FX conversion charges, and execution are outside this estimate.</small>
       </details>
+      <details class="spread-replay" id="premium-divergence-radar">
+        <summary>Premium Divergence Radar <small>Compare an asset with its peers</small></summary>
+        <p>See how far an asset’s Korean premium is above or below the median premium of the other four assets.</p>
+        <form class="replay-controls">
+          <label>Asset <select name="asset"><option>SOL</option><option>BTC</option><option>ETH</option><option>XRP</option><option>DOGE</option></select></label>
+          <label>Gap threshold (pp) <input name="threshold" type="number" min=".01" step=".01" value=".30" required></label>
+        </form>
+        <p role="status">Waiting for live premium readings…</p>
+        <div data-radar-results hidden>
+          <dl class="spread-drivers">
+            <div><dt>Asset premium</dt><dd data-radar="premium"></dd></div>
+            <div><dt>Peer median</dt><dd data-radar="median"></dd></div>
+            <div><dt>Gap vs. peers</dt><dd data-radar="gap"></dd></div>
+            <div><dt>Observed duration</dt><dd data-radar="duration"></dd></div>
+          </dl>
+          <p data-radar="peers"></p>
+        </div>
+        <small>Uses FX-adjusted Upbit and Coinbase readings from this browser. A gap is sustained after one minute on the same side of the threshold. Missing readings and gaps over 45 seconds reset the duration.</small>
+      </details>
       <details class="spread-replay" id="spread-persistence">
         <summary>Spread Persistence <small>Time beyond a threshold</small></summary>
         <p>See how long <strong data-persistence-pair>SOL–BTC</strong> has held a level and how long past episodes lasted.</p>
@@ -1030,6 +1049,15 @@ if (pagePath === '/') {
     .catch(() => { executablePanel.querySelector('[role="status"]').textContent = 'Executable Premium could not load.'; });
 }
 
+let refreshPremiumDivergence;
+if (pagePath === '/') {
+  const panel = id('premium-divergence-radar');
+  if (location.hash === '#premium-divergence-radar') panel.open = true;
+  import('/premium-divergence.js').then(({ mountPremiumDivergence }) => {
+    refreshPremiumDivergence = mountPremiumDivergence(panel, () => history.slice(-240));
+  }).catch(() => { panel.querySelector('[role="status"]').textContent = 'Premium Divergence Radar could not load.'; });
+}
+
 let refreshSpreadPersistence;
 if (pagePath === '/') {
   const panel = id('spread-persistence');
@@ -1066,6 +1094,7 @@ function draw() {
   renderSessionMap(samples);
   refreshSettlementWindow?.();
   refreshSpreadPersistence?.();
+  refreshPremiumDivergence?.();
   const showAssets = id('show-breakdown').checked;
   const overlays = showAssets ? assets.map(asset => samples.map(row => row[asset])) : [];
   const domain = [...values, ...overlays.flat().filter(Number.isFinite)];

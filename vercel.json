@@ -24,6 +24,7 @@
           "spread-vaults.js",
           "spread-sessions.js",
           "spread-persistence.js",
+          "premium-divergence.js",
           "executable-premium.js",
           "settlement-window.js"
         ]
