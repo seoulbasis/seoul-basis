@@ -25,6 +25,7 @@
           "spread-sessions.js",
           "spread-persistence.js",
           "premium-divergence.js",
+          "premium-move.js",
           "executable-premium.js",
           "settlement-window.js"
         ]

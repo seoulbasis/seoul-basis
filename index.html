@@ -393,6 +393,14 @@ html[data-page] .scout { display: none; }
 .fingerprint-panel small { line-height:1.6; }
 .spread-drivers dd { margin: 4px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .exit-terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.exit-terms>div{padding:12px;background:#fffaf0;border:1px solid #d9c9ae;border-radius:5px;min-width:0}.exit-terms dt{font-size:.85rem;color:#6b594f}.exit-terms dd{margin:5px 0 0;font-weight:650;overflow-wrap:anywhere}.exit-table{overflow-x:auto}.exit-table table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.exit-table th,.exit-table td{text-align:left;padding:10px;border-bottom:1px solid #d9c9ae;font-size:.9rem}#exit-source,#exit-position{overflow-wrap:anywhere}@media(max-width:520px){.exit-terms{grid-template-columns:1fr}}
+
+.move-waterfall { padding:0; margin:12px 0; list-style:none; }
+.move-waterfall li { display:grid; grid-template-columns:minmax(0, 8.5rem) minmax(0, 1fr) auto; align-items:center; gap:8px; margin:7px 0; font-size:.82rem; }
+.move-waterfall li div { position:relative; height:16px; border-radius:3px; background:#f5e7d2; }
+.move-waterfall li div::before { content:""; position:absolute; left:var(--zero); height:100%; border-left:1px solid #87645b; }
+.move-waterfall i { position:absolute; height:100%; background:#386251; border-radius:3px; }
+.move-waterfall i[data-direction="negative"] { background:#7e3041; }
+.move-waterfall strong { min-width:5.5rem; text-align:right; font-variant-numeric:tabular-nums; }
 </style>
 <script>
 const pagePath = location.pathname;
@@ -501,6 +509,23 @@ if (pagePath === '/trade' || pagePath === '/settlement') {
           <p data-radar="peers"></p>
         </div>
         <small>Uses FX-adjusted Upbit and Coinbase readings from this browser. A gap is sustained after one minute on the same side of the threshold. Missing readings and gaps over 45 seconds reset the duration.</small>
+      </details>
+      <details class="spread-replay" id="premium-move-breakdown">
+        <summary>Premium Move Breakdown <small>Upbit · Coinbase · FX</small></summary>
+        <p>See what moved an asset’s Korean premium over a selected window.</p>
+        <form class="replay-controls">
+          <label>Asset <select name="asset"><option>SOL</option><option>BTC</option><option>ETH</option><option>XRP</option><option>DOGE</option></select></label>
+          <label>Window <select name="window"><option value="1">1 minute</option><option value="5" selected>5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>
+        </form>
+        <p role="status">Waiting for price readings…</p>
+        <small data-move-time hidden></small>
+        <ul class="move-waterfall" data-move-chart aria-label="Premium move contributions" hidden>
+          <li><span>Upbit · KRW</span><div aria-hidden="true"><i></i></div><strong></strong></li>
+          <li><span>Coinbase · USD</span><div aria-hidden="true"><i></i></div><strong></strong></li>
+          <li><span>USD/KRW reference</span><div aria-hidden="true"><i></i></div><strong></strong></li>
+          <li><span>Net premium move</span><div aria-hidden="true"><i></i></div><strong></strong></li>
+        </ul>
+        <small>Uses endpoint prices recorded in this browser. FX uses the daily reference rate. Contributions add to the net change before rounding.</small>
       </details>
       <details class="spread-replay" id="spread-persistence">
         <summary>Spread Persistence <small>Time beyond a threshold</small></summary>
@@ -1058,6 +1083,15 @@ if (pagePath === '/') {
   }).catch(() => { panel.querySelector('[role="status"]').textContent = 'Premium Divergence Radar could not load.'; });
 }
 
+let refreshPremiumMove;
+if (pagePath === '/') {
+  const panel = id('premium-move-breakdown');
+  if (location.hash === '#premium-move-breakdown') panel.open = true;
+  import('/premium-move.js').then(({ mountPremiumMove }) => {
+    refreshPremiumMove = mountPremiumMove(panel, () => history.slice(-240));
+  }).catch(() => { panel.querySelector('[role="status"]').textContent = 'Premium Move Breakdown could not load.'; });
+}
+
 let refreshSpreadPersistence;
 if (pagePath === '/') {
   const panel = id('spread-persistence');
@@ -1095,6 +1129,7 @@ function draw() {
   refreshSettlementWindow?.();
   refreshSpreadPersistence?.();
   refreshPremiumDivergence?.();
+  refreshPremiumMove?.();
   const showAssets = id('show-breakdown').checked;
   const overlays = showAssets ? assets.map(asset => samples.map(row => row[asset])) : [];
   const domain = [...values, ...overlays.flat().filter(Number.isFinite)];
