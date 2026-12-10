@@ -729,6 +729,20 @@ if (pagePath === '/trade' || pagePath === '/settlement') {
 <button data-action="inspect">View market</button>
 <a id="proof" hidden>View on Solana Explorer</a>
 <pre id="summary"></pre>
+<details id="round-impact" class="stress-test" open>
+<summary>Round Impact Simulator <small>Model both premiums before signing</small></summary>
+<p id="impact-source" role="status">View a round to load its on-chain terms.</p>
+<fieldset id="impact-inputs" class="stress-inputs" disabled style="border:0;padding:0;margin:0;min-width:0">
+<label>Position side<select id="impact-side"><option value="long">Long spread</option><option value="short">Short spread</option></select></label>
+<label>Additional costs (USDC)<input id="impact-cost" type="number" min="0" max="1000000" step="0.000001" value="0"></label>
+<label><span id="impact-base-label">Base premium move</span><input id="impact-base" type="number" min="-100" max="100" step="0.01" value="0"></label>
+<label><span id="impact-quote-label">Quote premium move</span><input id="impact-quote" type="number" min="-100" max="100" step="0.01" value="0"></label>
+</fieldset>
+<p id="impact-baseline" class="mono"></p>
+<p id="impact-status" role="status"></p>
+<dl id="impact-results" class="exit-terms"></dl>
+<p><small>Scenario estimates for the full on-chain round size. Assumes both sides fund and settlement is accepted. The program deducts no trading fee. Enter any additional costs you want included. No wallet signature is required.</small></p>
+</details>
 <button data-action="long">Open long</button>
 <button data-action="short">Open short</button>
 <button data-action="claim">Claim payout or refund</button>
@@ -1499,6 +1513,9 @@ function checkCompositions(row, stale) {
     saveCompositions();
   }
 }
+const impactReady = pagePath === '/trade' ? import('/round-impact.js').catch(() => {
+  id('impact-source').textContent = 'Round Impact Simulator could not load. Refresh to retry.';
+}) : null;
 async function refresh(){
   try{
     const res=await fetch('/api/market'); if(!res.ok)throw Error();
@@ -1521,6 +1538,10 @@ async function refresh(){
     checkScout(row, stale);
     checkCompositions(row, stale);
     latestPrices = prices;
+    if (impactReady) {
+      await impactReady;
+      window.dispatchEvent(new CustomEvent('seoul-impact-prices', { detail: { prices, time, stale } }));
+    }
     updatePairQuotes();
     id('fx').textContent='₩'+number.format(rate);
     id('fx').title = 'FX reference date ' + fxDate;
@@ -1533,7 +1554,8 @@ async function refresh(){
     }
     draw();
     renderComposer();
-  }catch{checkCompositions({}, true);checkScout({}, true);id('status').dataset.state = 'offline';id('status').textContent='Price feeds unavailable · retrying';}
+  }catch{if (pagePath === '/trade') window.dispatchEvent(new Event('seoul-impact-prices'));
+  checkCompositions({}, true);checkScout({}, true);id('status').dataset.state = 'offline';id('status').textContent='Price feeds unavailable · retrying';}
   finally{setTimeout(refresh,15000)}
 }
 async function refreshResearch() {
@@ -1695,7 +1717,7 @@ if (location.pathname === '/trade') {
   });
   const sdk = document.createElement('script');
   sdk.src = '/deploy-web3.js';
-  sdk.onload = () => Promise.all([import('/exit-planner.js'), import('/round-depth.js')]).then(() => import('/trading.js')).catch(error => {
+  sdk.onload = () => Promise.all([import('/exit-planner.js'), import('/round-depth.js'), import('/round-impact.js').catch(() => {})]).then(() => import('/trading.js')).catch(error => {
     document.getElementById('trade-status').textContent = error.message;
   });
   sdk.onerror = () => { document.getElementById('trade-status').textContent = 'Trading tools failed to load. Refresh to retry.'; };

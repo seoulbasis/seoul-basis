@@ -240,6 +240,7 @@ export default async function handler(req, res) {
     '/settlement-review.js': ['./settlement-review.js', 'text/javascript'],
     '/round-finder.js': ['./round-finder.js', 'text/javascript'],
     '/round-queue.js': ['./round-queue.js', 'text/javascript'],
+    '/round-impact.js': ['./round-impact.js', 'text/javascript'],
     '/round-depth.js': ['./round-depth.js', 'text/javascript'],
     '/exit-planner.js': ['./exit-planner.js', 'text/javascript'],
     '/exit-math.js': ['./exit-math.js', 'text/javascript'],
